@@ -288,10 +288,8 @@ pub fn camera_depth(piece: Piece, turn: u64) -> i64 {
     else { piece.x }
 }
 
-priv fn preview(s: State, mut v: native.View<Msg>) {
+priv fn preview(s: State, mut v: native.View<Msg>, w: f32) {
     let grid = native.Shape { stroke: .Solid(native.rgb(0x354F69)), stroke_width: 1.0 }
-    let available = v.env.width - v.env.left - v.env.right - 56.0
-    let w = if available < 420.0 { available } else { 420.0 }
     let h = w * 0.5
     v.svg("preview", native.Svg { width: w, height: h, vb_width: 300.0, vb_height: 150.0 }, native.Style { width: w, height: h, background: native.rgb(0x152538), radius: 8.0 }) { v =>
         for i in 0..7u64 {
@@ -376,13 +374,33 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                 v.text("details", "Crea un proyecto local para comenzar.", BODY)
                 v.button("create", "Crear proyecto local", .CrearProyecto, ACCENT)
             } else {
-                v.text("details", "Vista 3D sencilla. Guarda antes de cerrar.", BODY)
+                let area = v.env.width - v.env.left - v.env.right - 48.0
+                let inspector_width = if area >= 650.0 { 240.0 } else { 185.0 }
+                let raw_stage_width = area - inspector_width - 10.0
+                let stage_width = if raw_stage_width > 80.0 { raw_stage_width } else { 80.0 }
+                let raw_height = v.env.height - v.env.top - v.env.bottom - 134.0
+                let panel_height = if raw_height > 145.0 { raw_height } else { 145.0 }
+                let fit_height = (panel_height - 35.0) * 2.0
+                let viewport_width = if stage_width < fit_height { stage_width } else { fit_height }
+                let camera_width = if stage_width < 100.0 { stage_width } else { 100.0 }
+                let camera = resolve_mobile_position(
+                    MobilePlacement { horizontal: .Right, vertical: .Bottom, offset_x: 8.0, offset_y: 8.0 },
+                    MobileBounds { min_x: 0.0, min_y: 0.0, max_x: stage_width, max_y: panel_height },
+                    camera_width, 40.0
+                )
+                v.row("workspace", native.Style { gap: 10.0, height: panel_height }) { v =>
+                  v.col("stage", native.Style { width: stage_width, height: panel_height, gap: 4.0, position: .Relative, background: native.rgb(0x152538), radius: 8.0 }) { v =>
+                    v.text("viewport-title", "ESCENA  /  VISTA PREVIA", native.Style { font_size: 11.0, weight: .Bold, color: native.rgb(0xAFC0D3), padding: 6.0 })
+                    preview(s, mut v, viewport_width)
+                    v.button("rotate-camera", "Girar cámara", .GirarCamara, native.Style { position: .Absolute, left: camera.x, top: camera.y, width: camera_width, height: 40.0, radius: 8.0, background: native.rgb(0x263B53), color: native.WHITE, font_size: 12.0 })
+                  }
+                  v.scroll("inspector", native.Style { width: inspector_width, height: panel_height, background: native.rgb(0x202A36), radius: 8.0 }) { v =>
+                    v.col("controls", native.Style { gap: 7.0, padding: 8.0 }) { v =>
+                      v.text("tools-title", "EXPLORADOR Y HERRAMIENTAS", native.Style { font_size: 11.0, weight: .Bold, color: native.rgb(0xAFC0D3) })
                 if s.save_status == 1 { v.text("save-status", "Guardado solicitado al dispositivo.", BODY) }
                 if s.save_status == 2 { v.text("save-status", "Proyecto local cargado.", BODY) }
                 if s.save_status == 3 { v.text("save-status", "No se pudo leer el proyecto guardado.", BODY) }
                 if s.save_status != 3 { v.button("save", "Guardar proyecto", .Guardar, NAV) }
-                preview(s, mut v)
-                v.button("rotate-camera", "Girar camara", .GirarCamara, NAV)
                 v.row("history", native.Style { gap: 6.0 }) { v =>
                     v.button("undo", "Deshacer", .Deshacer, NAV)
                     v.button("redo", "Rehacer", .Rehacer, NAV)
@@ -419,6 +437,9 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                         v.button("zminus", "Z -", .MoverZNeg, NAV)
                         v.button("zplus", "Z +", .MoverZPos, NAV)
                     }
+                }
+                    }
+                  }
                 }
             }
         }

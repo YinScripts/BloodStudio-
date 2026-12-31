@@ -1,6 +1,6 @@
 # BloodStudio para Android — prototipo 0.8
 
-Prototipo independiente de editor para celular, escrito en Blood con Blood Native. Permite un proyecto local, hasta cinco cubos, seleccion, movimiento, duplicacion, borrado, cambio de tamano y color, deshacer y rehacer. Tiene una camara con cuatro posiciones y dibuja una perspectiva mediante SVG. No utiliza un motor 3D de GPU ni reproduce Roblox Studio.
+Prototipo independiente de editor para celular, escrito en Blood con Blood Native. Permite un proyecto local, hasta cinco cubos, seleccion, movimiento, duplicacion, borrado, cambio de tamano y color, deshacer y rehacer. La interfaz horizontal presenta la escena y un panel de herramientas desplazable. Tiene una camara con cuatro posiciones y dibuja una perspectiva mediante SVG. No utiliza un motor 3D de GPU ni reproduce Roblox Studio.
 
 ## Modelo Roblox XML
 
@@ -19,7 +19,7 @@ El guardado local usa el almacenamiento de Blood Native; la pantalla indica que 
 
 ## Verificacion
 
-Blood 0.0.23: `blood check` aprobado; 19 pruebas Blood Native pasaron. El puente de archivos paso 2 pruebas de JavaScript con servicios simulados; el menu de compartir no se probo en Android. GitHub Actions genero un APK de prueba para Android arm64 con el bundle integrado; todavia no se probo visualmente ni se valido su funcionamiento en un telefono.
+Blood 0.0.23: `blood check` aprobado; 20 pruebas Blood Native pasaron. El puente de archivos paso 2 pruebas de JavaScript con servicios simulados; el menu de compartir no se probo en Android. GitHub Actions genero un APK de prueba para Android arm64 con el bundle integrado; todavia no se probo visualmente ni se valido su funcionamiento en un telefono.
 
 ## Preparacion
 
@@ -37,7 +37,7 @@ Cambiar el identificador provisional `com.example.bloodstudio` y configurar firm
 
 ## Referencias y licencias
 
-La logica de anclaje movil en `src/mobile_layout.blood` se adapto de [rustudio](https://github.com/rustudio-org/rustudio/blob/a00f0eb849499ad604bdab700d1cd259e004e2df/crates/rustudio-core/src/mobile_layout.rs), bajo GPL-3.0-only. La adaptacion fue realizada el 30 de diciembre de 2026. BloodStudio se distribuye bajo GPL-3.0-only; consulte `LICENSE`. La funcion es una base probada y aun no esta conectada a controles configurables.
+La logica de anclaje movil en `src/mobile_layout.blood` se adapto de [rustudio](https://github.com/rustudio-org/rustudio/blob/a00f0eb849499ad604bdab700d1cd259e004e2df/crates/rustudio-core/src/mobile_layout.rs), bajo GPL-3.0-only. La adaptacion fue realizada el 30 de diciembre de 2026. BloodStudio se distribuye bajo GPL-3.0-only; consulte `LICENSE`. La funcion ubica el control de camara dentro de la vista del editor. La personalizacion de controles aun no esta implementada.
 
 Formato XML consultado: https://dom.rojo.space/xml . La plantilla MIT de Blood Native se acredita en LICENSE.blood-native-template; las dependencias tienen licencias propias.
 

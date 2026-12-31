@@ -5,15 +5,15 @@ test "una sesion crea y edita una pieza" {
     t.reply("storage", 404, "")
     t.tap("page/content/body/create")
     assert t.text("page/content/body/title") == "Editor"
-    t.tap("page/content/body/add")
-    assert t.text("page/content/body/count") == "Piezas: 1 / 5"
-    t.tap("page/content/body/move-xy/xplus")
+    t.tap("page/content/body/workspace/inspector/controls/add")
+    assert t.text("page/content/body/workspace/inspector/controls/count") == "Piezas: 1 / 5"
+    t.tap("page/content/body/workspace/inspector/controls/move-xy/xplus")
     assert t.app.state.pieces[0].x == 1
-    t.tap("page/content/body/move-xy/yplus")
-    t.tap("page/content/body/move-z/zminus")
+    t.tap("page/content/body/workspace/inspector/controls/move-xy/yplus")
+    t.tap("page/content/body/workspace/inspector/controls/move-z/zminus")
     assert t.app.state.pieces[0].y == 1
     assert t.app.state.pieces[0].z == -1
-    t.tap("page/content/body/save")
+    t.tap("page/content/body/workspace/inspector/controls/save")
     assert t.app.state.save_status == 1
     t.tap("page/navigation/projects")
     t.tap("page/content/body/open")
@@ -28,7 +28,7 @@ test "proyecto guardado se recupera" {
     assert t.app.state.pieces[0].x == 3
     assert t.app.state.pieces[0].z == -1
     t.tap("page/navigation/editor")
-    assert t.text("page/content/body/count") == "Piezas: 1 / 5"
+    assert t.text("page/content/body/workspace/inspector/controls/count") == "Piezas: 1 / 5"
 }
 
 test "un archivo invalido no se sobreescribe" {
@@ -38,18 +38,18 @@ test "un archivo invalido no se sobreescribe" {
     assert t.app.state.save_status == 3
     assert t.has("page/content/body/storage-warning")
     t.tap("page/content/body/create")
-    assert !t.has("page/content/body/save")
+    assert !t.has("page/content/body/workspace/inspector/controls/save")
 }
 
 test "solo cambia la pieza seleccionada" {
     let t = native.Test.open<State, Msg>(State {}, draw, on)
     t.reply("storage", 404, "")
     t.tap("page/content/body/create")
-    assert t.has("page/content/body/preview")
-    t.tap("page/content/body/add")
-    t.tap("page/content/body/add")
-    t.tap("page/content/body/explorer/piece-1")
-    t.tap("page/content/body/move-xy/xminus")
+    assert t.has("page/content/body/workspace/stage/preview")
+    t.tap("page/content/body/workspace/inspector/controls/add")
+    t.tap("page/content/body/workspace/inspector/controls/add")
+    t.tap("page/content/body/workspace/inspector/controls/explorer/piece-1")
+    t.tap("page/content/body/workspace/inspector/controls/move-xy/xminus")
     assert t.app.state.pieces[0].x == -1
     assert t.app.state.pieces[1].x == 2
 }
@@ -60,7 +60,7 @@ test "un error de lectura bloquea el guardado" {
     t.reply("storage", 500, "fallo")
     assert t.app.state.save_status == 3
     t.tap("page/content/body/create")
-    assert !t.has("page/content/body/save")
+    assert !t.has("page/content/body/workspace/inspector/controls/save")
 }
 
 
@@ -68,13 +68,13 @@ test "la camara gira y conserva la escena" {
     let t = native.Test.open<State, Msg>(State {}, draw, on)
     t.reply("storage", 404, "")
     t.tap("page/content/body/create")
-    t.tap("page/content/body/add")
-    t.tap("page/content/body/rotate-camera")
+    t.tap("page/content/body/workspace/inspector/controls/add")
+    t.tap("page/content/body/workspace/stage/rotate-camera")
     assert t.app.state.camera_turn == 1
     assert t.app.state.pieces.len() == 1
-    t.tap("page/content/body/rotate-camera")
-    t.tap("page/content/body/rotate-camera")
-    t.tap("page/content/body/rotate-camera")
+    t.tap("page/content/body/workspace/stage/rotate-camera")
+    t.tap("page/content/body/workspace/stage/rotate-camera")
+    t.tap("page/content/body/workspace/stage/rotate-camera")
     assert t.app.state.camera_turn == 0
 }
 
@@ -116,10 +116,10 @@ test "eliminar una pieza conserva las demas" {
     let t = native.Test.open<State, Msg>(State {}, draw, on)
     t.reply("storage", 404, "")
     t.tap("page/content/body/create")
-    t.tap("page/content/body/add")
-    t.tap("page/content/body/add")
-    t.tap("page/content/body/explorer/piece-1")
-    t.tap("page/content/body/tools/delete")
+    t.tap("page/content/body/workspace/inspector/controls/add")
+    t.tap("page/content/body/workspace/inspector/controls/add")
+    t.tap("page/content/body/workspace/inspector/controls/explorer/piece-1")
+    t.tap("page/content/body/workspace/inspector/controls/tools/delete")
     assert t.app.state.pieces.len() == 1
     assert t.app.state.pieces[0].id == 2
     assert t.app.state.selected_id == 0
@@ -130,19 +130,19 @@ test "deshacer rehacer y edicion de apariencia" {
     let t = native.Test.open<State, Msg>(State {}, draw, on)
     t.reply("storage", 404, "")
     t.tap("page/content/body/create")
-    t.tap("page/content/body/add")
-    t.tap("page/content/body/appearance/larger")
+    t.tap("page/content/body/workspace/inspector/controls/add")
+    t.tap("page/content/body/workspace/inspector/controls/appearance/larger")
     assert t.app.state.pieces[0].size == 2
-    t.tap("page/content/body/appearance/color")
+    t.tap("page/content/body/workspace/inspector/controls/appearance/color")
     assert t.app.state.pieces[0].color == 1
-    t.tap("page/content/body/history/undo")
+    t.tap("page/content/body/workspace/inspector/controls/history/undo")
     assert t.app.state.pieces[0].color == 0
-    t.tap("page/content/body/history/redo")
+    t.tap("page/content/body/workspace/inspector/controls/history/redo")
     assert t.app.state.pieces[0].color == 1
-    t.tap("page/content/body/tools/duplicate")
+    t.tap("page/content/body/workspace/inspector/controls/tools/duplicate")
     assert t.app.state.pieces.len() == 2
     assert t.app.state.pieces[1].color == 1
-    t.tap("page/content/body/history/undo")
+    t.tap("page/content/body/workspace/inspector/controls/history/undo")
     assert t.app.state.pieces.len() == 1
 }
 
@@ -150,13 +150,13 @@ test "una nueva edicion descarta el rehacer" {
     let t = native.Test.open<State, Msg>(State {}, draw, on)
     t.reply("storage", 404, "")
     t.tap("page/content/body/create")
-    t.tap("page/content/body/add")
-    t.tap("page/content/body/move-xy/xplus")
-    t.tap("page/content/body/history/undo")
+    t.tap("page/content/body/workspace/inspector/controls/add")
+    t.tap("page/content/body/workspace/inspector/controls/move-xy/xplus")
+    t.tap("page/content/body/workspace/inspector/controls/history/undo")
     assert t.app.state.redo.len() == 1
-    t.tap("page/content/body/appearance/color")
+    t.tap("page/content/body/workspace/inspector/controls/appearance/color")
     assert t.app.state.redo.len() == 0
-    t.tap("page/content/body/history/redo")
+    t.tap("page/content/body/workspace/inspector/controls/history/redo")
     assert t.app.state.pieces[0].x == 0
     assert t.app.state.pieces[0].color == 1
 }
@@ -165,12 +165,12 @@ test "el tamano no sale del rango admitido" {
     let t = native.Test.open<State, Msg>(State {}, draw, on)
     t.reply("storage", 404, "")
     t.tap("page/content/body/create")
-    t.tap("page/content/body/add")
-    t.tap("page/content/body/appearance/smaller")
+    t.tap("page/content/body/workspace/inspector/controls/add")
+    t.tap("page/content/body/workspace/inspector/controls/appearance/smaller")
     assert t.app.state.pieces[0].size == 1
-    t.tap("page/content/body/appearance/larger")
-    t.tap("page/content/body/appearance/larger")
-    t.tap("page/content/body/appearance/larger")
+    t.tap("page/content/body/workspace/inspector/controls/appearance/larger")
+    t.tap("page/content/body/workspace/inspector/controls/appearance/larger")
+    t.tap("page/content/body/workspace/inspector/controls/appearance/larger")
     assert t.app.state.pieces[0].size == 3
 }
 
@@ -199,9 +199,29 @@ test "compartir solicita el contenido del modelo" {
     let t = native.Test.open<State, Msg>(State {}, draw, on)
     t.reply("storage", 404, "")
     t.tap("page/content/body/create")
-    assert !t.has("page/content/body/share-model")
-    t.tap("page/content/body/add")
-    t.tap("page/content/body/share-model")
+    assert !t.has("page/content/body/workspace/inspector/controls/share-model")
+    t.tap("page/content/body/workspace/inspector/controls/add")
+    t.tap("page/content/body/workspace/inspector/controls/share-model")
     assert std.text.contains(t.called("bloodstudio", "shareModel"), "BS_MODEL")
     assert std.text.contains(t.called("bloodstudio", "shareModel"), "BS_1")
+}
+
+
+test "editor horizontal conserva acciones en pantallas grandes y pequeñas" {
+    let env = native.Env { platform: .Android, width: 640.0, height: 320.0, top: 0.0, bottom: 0.0, left: 24.0, right: 0.0 }
+    let t = native.Test.open_in<State, Msg>(State {}, env, draw, on)
+    t.reply("storage", 404, "")
+    t.tap("page/content/body/create")
+    assert t.has("page/content/body/workspace/stage/preview")
+    assert t.has("page/content/body/workspace/inspector/controls/add")
+    t.tap("page/content/body/workspace/inspector/controls/add")
+    t.tap("page/content/body/workspace/stage/rotate-camera")
+    assert t.app.state.camera_turn == 1
+    assert t.app.state.pieces.len() == 1
+    let tablet = native.Env { platform: .Android, width: 1280.0, height: 800.0, top: 0.0, bottom: 0.0 }
+    let t2 = native.Test.open_in<State, Msg>(State {}, tablet, draw, on)
+    t2.reply("storage", 404, "")
+    t2.tap("page/content/body/create")
+    assert t2.has("page/content/body/workspace/stage/preview")
+    assert t2.has("page/content/body/workspace/inspector/controls/add")
 }
