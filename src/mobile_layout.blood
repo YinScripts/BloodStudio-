@@ -1,0 +1,49 @@
+namespace app
+
+// Adaptado a Blood el 2026-12-30 a partir de:
+// rustudio-org/rustudio, crates/rustudio-core/src/mobile_layout.rs
+// GPL-3.0-only. Conserva los créditos del proyecto original.
+// Calcula una posición dentro de la zona segura del dispositivo.
+@derive(Copy, Eq)
+pub enum HorizontalAnchor { Left, Center, Right }
+@derive(Copy, Eq)
+pub enum VerticalAnchor { Top, Center, Bottom }
+
+@derive(Copy, Eq)
+pub struct MobilePlacement {
+    horizontal: HorizontalAnchor = .Left
+    vertical: VerticalAnchor = .Top
+    offset_x: f32 = 0.0
+    offset_y: f32 = 0.0
+}
+
+@derive(Copy, Eq)
+pub struct MobileBounds {
+    min_x: f32 = 0.0
+    min_y: f32 = 0.0
+    max_x: f32 = 0.0
+    max_y: f32 = 0.0
+}
+
+@derive(Copy, Eq)
+pub struct MobilePoint { x: f32 = 0.0, y: f32 = 0.0 }
+
+priv fn clamp_position(value: f32, low: f32, high: f32) -> f32 {
+    if value < low { low } else if value > high { high } else { value }
+}
+
+pub fn resolve_mobile_position(placement: MobilePlacement, bounds: MobileBounds, width: f32, height: f32) -> MobilePoint {
+    let raw_x = match placement.horizontal {
+        .Left => bounds.min_x + placement.offset_x
+        .Center => (bounds.min_x + bounds.max_x - width) * 0.5 + placement.offset_x
+        .Right => bounds.max_x - width - placement.offset_x
+    }
+    let raw_y = match placement.vertical {
+        .Top => bounds.min_y + placement.offset_y
+        .Center => (bounds.min_y + bounds.max_y - height) * 0.5 + placement.offset_y
+        .Bottom => bounds.max_y - height - placement.offset_y
+    }
+    let max_x = if bounds.max_x - width > bounds.min_x { bounds.max_x - width } else { bounds.min_x }
+    let max_y = if bounds.max_y - height > bounds.min_y { bounds.max_y - height } else { bounds.min_y }
+    MobilePoint { x: clamp_position(raw_x, bounds.min_x, max_x), y: clamp_position(raw_y, bounds.min_y, max_y) }
+}

@@ -1,0 +1,20 @@
+namespace app
+
+test "anclaje movil respeta bordes y zona segura" {
+    let bounds = MobileBounds { min_x: 20.0, min_y: 10.0, max_x: 780.0, max_y: 390.0 }
+    let p = MobilePlacement { horizontal: .Right, vertical: .Bottom, offset_x: 12.0, offset_y: 8.0 }
+    let result = resolve_mobile_position(p, bounds, 100.0, 50.0)
+    assert result.x == 668.0
+    assert result.y == 332.0
+}
+
+test "anclaje movil centrado y controles demasiado grandes" {
+    let bounds = MobileBounds { min_x: 20.0, min_y: 10.0, max_x: 220.0, max_y: 110.0 }
+    let p = MobilePlacement { horizontal: .Center, vertical: .Center }
+    let centered = resolve_mobile_position(p, bounds, 40.0, 20.0)
+    assert centered.x == 100.0
+    assert centered.y == 50.0
+    let oversized = resolve_mobile_position(p, bounds, 400.0, 300.0)
+    assert oversized.x == 20.0
+    assert oversized.y == 10.0
+}

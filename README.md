@@ -19,7 +19,7 @@ El guardado local usa el almacenamiento de Blood Native; la pantalla indica que 
 
 ## Verificacion
 
-Blood 0.0.23: `blood check` aprobado; 17 pruebas Blood Native pasaron. El puente de archivos paso 2 pruebas de JavaScript con servicios simulados; el menu de compartir no se probo en Android. GitHub Actions genero un APK de prueba para Android arm64 con el bundle integrado; todavia no se probo visualmente ni se valido su funcionamiento en un telefono.
+Blood 0.0.23: `blood check` aprobado; 19 pruebas Blood Native pasaron. El puente de archivos paso 2 pruebas de JavaScript con servicios simulados; el menu de compartir no se probo en Android. GitHub Actions genero un APK de prueba para Android arm64 con el bundle integrado; todavia no se probo visualmente ni se valido su funcionamiento en un telefono.
 
 ## Preparacion
 
@@ -36,6 +36,8 @@ npx expo run:android
 Cambiar el identificador provisional `com.example.bloodstudio` y configurar firma antes de distribuir. Aun faltan visor 3D real, importacion de archivos Roblox, editor Luau, fisica, iluminacion, Toolbox, cuentas y publicacion.
 
 ## Referencias y licencias
+
+La logica de anclaje movil en `src/mobile_layout.blood` se adapto de [rustudio](https://github.com/rustudio-org/rustudio/blob/a00f0eb849499ad604bdab700d1cd259e004e2df/crates/rustudio-core/src/mobile_layout.rs), bajo GPL-3.0-only. La adaptacion fue realizada el 30 de diciembre de 2026. BloodStudio se distribuye bajo GPL-3.0-only; consulte `LICENSE`. La funcion es una base probada y aun no esta conectada a controles configurables.
 
 Formato XML consultado: https://dom.rojo.space/xml . La plantilla MIT de Blood Native se acredita en LICENSE.blood-native-template; las dependencias tienen licencias propias.
 
