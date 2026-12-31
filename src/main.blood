@@ -36,17 +36,17 @@ pub struct State {
 pub enum Msg { Inicio, Proyectos, Editor, CrearProyecto, AgregarPieza, Seleccionar(u64), Guardar, Cargado(bool, u32, str), MoverXPos, MoverXNeg, MoverYPos, MoverYNeg, MoverZPos, MoverZNeg, GirarCamara, EliminarPieza, Deshacer, Rehacer, Duplicar, AumentarTamano, ReducirTamano, CambiarColor, CompartirModelo }
 
 const NAV: native.Style = native.Style {
-    padding: 12.0, radius: 12.0, press_scale: 0.97
-    background: native.rgb(0x26354B), color: native.WHITE
+    padding: 9.0, radius: 8.0, press_scale: 0.97
+    background: native.rgb(0x27313E), color: native.WHITE
 }
 const ACCENT: native.Style = native.Style {
-    padding: 14.0, radius: 12.0, press_scale: 0.97
-    background: native.rgb(0x1764A8), color: native.WHITE
+    padding: 10.0, radius: 8.0, press_scale: 0.97
+    background: native.rgb(0x1473D2), color: native.WHITE
 }
 const TITLE: native.Style = native.Style { font_size: 22.0, weight: .Bold, color: native.WHITE }
 const BODY: native.Style = native.Style { font_size: 15.0, color: native.WHITE }
 
-// XML de modelo Roblox limitado a cubos anclados; compartir envia texto, no un archivo.
+// Modelo Roblox XML limitado a cubos anclados.
 pub fn model_xml(pieces: Vec<Piece>) -> str {
     let out = "<roblox version=\"4\"><Meta name=\"ExplicitAutoJoints\">true</Meta><Item class=\"Model\" referent=\"BS_MODEL\"><Properties><string name=\"Name\">BloodStudio</string></Properties>"
     for piece in pieces {
@@ -290,8 +290,10 @@ pub fn camera_depth(piece: Piece, turn: u64) -> i64 {
 
 priv fn preview(s: State, mut v: native.View<Msg>) {
     let grid = native.Shape { stroke: .Solid(native.rgb(0x354F69)), stroke_width: 1.0 }
-    let w = if v.env.width < 336.0 { v.env.width - 36.0 } else { 300.0 }
-    v.svg("preview", native.Svg { width: w, height: 150.0, vb_width: 300.0, vb_height: 150.0 }, native.Style { width: w, height: 150.0, background: native.rgb(0x152538), radius: 10.0 }) { v =>
+    let available = v.env.width - v.env.left - v.env.right - 56.0
+    let w = if available < 420.0 { available } else { 420.0 }
+    let h = w * 0.5
+    v.svg("preview", native.Svg { width: w, height: h, vb_width: 300.0, vb_height: 150.0 }, native.Style { width: w, height: h, background: native.rgb(0x152538), radius: 8.0 }) { v =>
         for i in 0..7u64 {
             let d = i.to_f32() * 2.0 - 6.0
             let a = project_camera(d, -1.0, -6.0)
@@ -341,22 +343,24 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
     if s.loading {
         v.call("load-project", "storage", "get", "[\"studio-project-v1\"]") { move reply => .Cargado(reply.ok, reply.status, move reply.body) }
     }
-    v.col("page", native.Style { flex: 1.0, padding: 18.0, padding_top: v.env.top + 16.0, padding_bottom: v.env.bottom + 16.0, gap: 12.0, background: native.rgb(0x101824) }) { v =>
-        v.text("brand", "BloodStudio", native.Style { font_size: 26.0, weight: .Bold, color: native.WHITE })
-        v.row("navigation", native.Style { gap: 6.0 }) { v =>
+    v.col("page", native.Style { flex: 1.0, padding_top: v.env.top + 6.0, padding_bottom: v.env.bottom + 6.0, padding_left: v.env.left + 12.0, padding_right: v.env.right + 12.0, gap: 6.0, background: native.rgb(0x11151B) }) { v =>
+        v.text("brand", "BLOODSTUDIO   /   ESPACIO DE CREACIÓN", native.Style { font_size: 16.0, weight: .Bold, color: native.rgb(0xDCE8F8) })
+        v.row("navigation", native.Style { gap: 6.0, padding_bottom: 4.0 }) { v =>
             v.button("home", "Inicio", .Inicio, NAV)
             v.button("projects", "Proyectos", .Proyectos, NAV)
             v.button("editor", "Editor", .Editor, NAV)
         }
         v.scroll("content", native.Style { flex: 1.0 }) { v =>
-          v.col("body", native.Style { gap: 12.0 }) { v =>
+          v.col("body", native.Style { gap: 8.0, padding: 12.0, background: native.rgb(0x1B222C), radius: 10.0 }) { v =>
         if s.loading {
             v.text("title", "Cargando proyecto local...", TITLE)
         } else if s.page == 0 {
-            v.text("title", "Bienvenido", TITLE)
-            v.text("details", "Crea un proyecto local para probar el editor.", BODY)
+            v.text("eyebrow", "INICIO  /  TUS CREACIONES", native.Style { font_size: 11.0, weight: .Bold, color: native.rgb(0x7DBBFF) })
+            v.text("title", "Tu espacio de creación", TITLE)
+            v.text("details", "Construí y guardá tu proyecto desde el celular.", BODY)
+            v.text("project-summary", if s.project_open { "PROYECTO LOCAL  ·  Listo para continuar" } else { "PROYECTO LOCAL  ·  Empezá con una escena vacía" }, native.Style { font_size: 13.0, color: native.rgb(0xAFC0D3), padding_top: 4.0 })
             if s.save_status == 3 { v.text("storage-warning", "Proyecto guardado no legible. Guardado bloqueado para protegerlo.", BODY) }
-            v.button("create", "Crear proyecto local", .CrearProyecto, ACCENT)
+            v.button("create", if s.project_open { "Continuar editando" } else { "+ Crear proyecto" }, .CrearProyecto, ACCENT)
         } else if s.page == 1 {
             v.text("title", "Proyectos", TITLE)
             if s.project_open {
@@ -386,7 +390,7 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                 v.button("add", "Agregar pieza", .AgregarPieza, ACCENT)
                 if s.pieces.len() > 0 {
                     v.button("share-model", "Compartir archivo .rbxmx", .CompartirModelo, NAV)
-                    v.text("share-hint", "Comparte texto XML; guardalo como .rbxmx para probarlo.", BODY)
+                    v.text("share-hint", "Compartí el archivo .rbxmx y elegí dónde guardarlo.", BODY)
                 }
                 v.text("count", "Piezas: ${s.pieces.len()} / 5", BODY)
                 v.col("explorer", native.Style { gap: 6.0 }) { v =>

@@ -6,7 +6,7 @@
     "platforms": [
       "android"
     ],
-    "orientation": "default",
+    "orientation": "landscape",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.example.bloodstudio"
