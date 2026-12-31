@@ -1,0 +1,424 @@
+namespace app
+
+// Modelo 3D simple con proyeccion por software; no es el motor de Roblox.
+@derive(Eq, std.Json)
+pub struct Piece {
+    id: u64 = 0
+    x: i64 = 0
+    y: i64 = 0
+    z: i64 = 0
+    size: u64 = 1
+    color: u64 = 0
+}
+
+@derive(Eq, std.Json)
+pub struct SavedProject {
+    next_id: u64 = 1
+    selected_id: u64 = 0
+    pieces: Vec<Piece> = []
+}
+
+@derive(Eq, std.Json)
+pub struct State {
+    page: u64 = 0
+    camera_turn: u64 = 0
+    loading: bool = true
+    save_status: u64 = 0
+    project_open: bool = false
+    next_id: u64 = 1
+    selected_id: u64 = 0
+    pieces: Vec<Piece> = []
+    undo: Vec<SavedProject> = []
+    redo: Vec<SavedProject> = []
+}
+
+@derive(Eq)
+pub enum Msg { Inicio, Proyectos, Editor, CrearProyecto, AgregarPieza, Seleccionar(u64), Guardar, Cargado(bool, u32, str), MoverXPos, MoverXNeg, MoverYPos, MoverYNeg, MoverZPos, MoverZNeg, GirarCamara, EliminarPieza, Deshacer, Rehacer, Duplicar, AumentarTamano, ReducirTamano, CambiarColor, CompartirModelo }
+
+const NAV: native.Style = native.Style {
+    padding: 12.0, radius: 12.0, press_scale: 0.97
+    background: native.rgb(0x26354B), color: native.WHITE
+}
+const ACCENT: native.Style = native.Style {
+    padding: 14.0, radius: 12.0, press_scale: 0.97
+    background: native.rgb(0x1764A8), color: native.WHITE
+}
+const TITLE: native.Style = native.Style { font_size: 22.0, weight: .Bold, color: native.WHITE }
+const BODY: native.Style = native.Style { font_size: 15.0, color: native.WHITE }
+
+// XML de modelo Roblox limitado a cubos anclados; compartir envia texto, no un archivo.
+pub fn model_xml(pieces: Vec<Piece>) -> str {
+    let out = "<roblox version=\"4\"><Meta name=\"ExplicitAutoJoints\">true</Meta><Item class=\"Model\" referent=\"BS_MODEL\"><Properties><string name=\"Name\">BloodStudio</string></Properties>"
+    for piece in pieces {
+        let color: u64 = if piece.color == 1 { 4293570181 } else if piece.color == 2 { 4288992148 } else if piece.color == 3 { 4291929311 } else { 4290366946 }
+        out.push("<Item class=\"Part\" referent=\"BS_${piece.id}\"><Properties>")
+        out.push("<string name=\"Name\">Pieza ${piece.id}</string><bool name=\"Anchored\">true</bool><bool name=\"CanCollide\">true</bool>")
+        out.push("<CoordinateFrame name=\"CFrame\"><X>${piece.x}</X><Y>${piece.y}</Y><Z>${piece.z}</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>")
+        out.push("<Color3uint8 name=\"Color3uint8\">${color}</Color3uint8><token name=\"shape\">1</token>")
+        out.push("<Vector3 name=\"size\"><X>${piece.size}</X><Y>${piece.size}</Y><Z>${piece.size}</Z></Vector3></Properties></Item>")
+    }
+    out.push("</Item></roblox>")
+    move out
+}
+
+priv fn snapshot(s: State) -> SavedProject {
+    SavedProject { next_id: s.next_id, selected_id: s.selected_id, pieces: s.pieces.clone() }
+}
+
+priv fn remember(mut s: State) {
+    if s.undo.len() >= 20 { let _ = s.undo.try_remove(0) }
+    s.undo.push(snapshot(s))
+    s.redo = []
+    if s.save_status != 3 { s.save_status = 0 }
+}
+
+priv fn restore(mut s: State, move data: SavedProject) {
+    s.next_id = data.next_id
+    s.selected_id = data.selected_id
+    s.pieces = move data.pieces
+    if s.save_status != 3 { s.save_status = 0 }
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
+    match move msg {
+        .Cargado(ok, status, body) => {
+            s.loading = false
+            if ok {
+                let saved = std.json.decode<SavedProject>(body) catch { _ => SavedProject { next_id: 0 } }
+                let valid = saved.next_id > 0 && saved.pieces.len() <= 5
+                let selected_exists = saved.selected_id == 0
+                for piece in saved.pieces {
+                    if piece.id == 0 || piece.id >= saved.next_id { valid = false }
+                    if piece.x < -6 || piece.x > 6 || piece.y < -6 || piece.y > 6 || piece.z < -6 || piece.z > 6 || piece.size < 1 || piece.size > 3 || piece.color > 3 { valid = false }
+                    if piece.id == saved.selected_id { selected_exists = true }
+                    let count: u64 = 0
+                    for other in saved.pieces { if other.id == piece.id { count += 1 } }
+                    if count > 1 { valid = false }
+                }
+                if !selected_exists { valid = false }
+                if !valid {
+                    s.save_status = 3
+                } else {
+                    s.project_open = true
+                    s.next_id = saved.next_id
+                    s.selected_id = saved.selected_id
+                    s.pieces = move saved.pieces
+                    s.save_status = 2
+                }
+            } else if status != 404 {
+                s.save_status = 3
+            }
+        }
+        .CompartirModelo => {
+            if s.project_open && s.pieces.len() > 0 {
+                let xml = std.json.encode(model_xml(s.pieces))
+                cmds.call("bloodstudio", "shareModel", "[$xml]")
+            }
+        }
+        .Guardar => {
+            if s.project_open && !s.loading && s.save_status != 3 {
+                let data = SavedProject { next_id: s.next_id, selected_id: s.selected_id, pieces: s.pieces.clone() }
+                cmds.save("studio-project-v1", std.json.encode(data))
+                s.save_status = 1
+            }
+        }
+        .Deshacer => {
+            if s.undo.len() > 0 {
+                s.redo.push(snapshot(s))
+                let previous = s.undo.pop() catch { _ => SavedProject {} }
+                restore(mut s, move previous)
+            }
+        }
+        .Rehacer => {
+            if s.redo.len() > 0 {
+                s.undo.push(snapshot(s))
+                let next = s.redo.pop() catch { _ => SavedProject {} }
+                restore(mut s, move next)
+            }
+        }
+        .GirarCamara => { s.camera_turn = (s.camera_turn + 1) % 4 }
+        .Inicio => { s.page = 0 }
+        .Proyectos => { s.page = 1 }
+        .Editor => { s.page = 2 }
+        .CrearProyecto => {
+            if !s.project_open {
+                s.project_open = true
+                s.next_id = 1
+                s.selected_id = 0
+                s.pieces = []
+            }
+            s.page = 2
+        }
+        .AgregarPieza => {
+            if s.project_open && s.pieces.len() < 5 {
+                remember(mut s)
+                let count = s.pieces.len()
+                let x: i64 = if count == 0 { 0 } else if count == 1 { 2 } else if count == 2 { -2 } else if count == 3 { 4 } else { -4 }
+                s.pieces.push(Piece { id: s.next_id, x, y: 0, z: 0 })
+                s.selected_id = s.next_id
+                s.next_id += 1
+            }
+        }
+        .Seleccionar(id) => { s.selected_id = id }
+        .EliminarPieza => {
+            let id = s.selected_id
+            if id != 0 {
+                remember(mut s)
+                s.pieces.retain { piece => piece.id != id }
+                s.selected_id = 0
+                if s.save_status != 3 { s.save_status = 0 }
+            }
+        }
+        .Duplicar => {
+            if s.pieces.len() < 5 && s.selected_id != 0 {
+                let copy = Piece {}
+                let found = false
+                for piece in s.pieces {
+                    if piece.id == s.selected_id { copy = piece.clone()
+                        found = true }
+                }
+                if found {
+                    remember(mut s)
+                    copy.id = s.next_id
+                    if copy.x < 6 { copy.x += 1 }
+                    s.pieces.push(move copy)
+                    s.selected_id = s.next_id
+                    s.next_id += 1
+                }
+            }
+        }
+        .AumentarTamano => {
+            let id = s.selected_id
+            let can_change = false
+            for piece in s.pieces { if piece.id == id && piece.size < 3 { can_change = true } }
+            if can_change {
+                remember(mut s)
+                for piece in mut s.pieces { if piece.id == id { piece.size += 1 } }
+            }
+        }
+        .ReducirTamano => {
+            let id = s.selected_id
+            let can_change = false
+            for piece in s.pieces { if piece.id == id && piece.size > 1 { can_change = true } }
+            if can_change {
+                remember(mut s)
+                for piece in mut s.pieces { if piece.id == id { piece.size -= 1 } }
+            }
+        }
+        .CambiarColor => {
+            let id = s.selected_id
+            if id != 0 {
+                remember(mut s)
+                for piece in mut s.pieces { if piece.id == id { piece.color = (piece.color + 1) % 4 } }
+            }
+        }
+        .MoverXPos => {
+            let id = s.selected_id
+            let can_change = false
+            for piece in s.pieces { if piece.id == id && piece.x < 6 { can_change = true } }
+            if can_change {
+                remember(mut s)
+                for piece in mut s.pieces { if piece.id == id { piece.x += 1 } }
+            }
+        }
+        .MoverXNeg => {
+            let id = s.selected_id
+            let can_change = false
+            for piece in s.pieces { if piece.id == id && piece.x > -6 { can_change = true } }
+            if can_change {
+                remember(mut s)
+                for piece in mut s.pieces { if piece.id == id { piece.x -= 1 } }
+            }
+        }
+        .MoverYPos => {
+            let id = s.selected_id
+            let can_change = false
+            for piece in s.pieces { if piece.id == id && piece.y < 6 { can_change = true } }
+            if can_change {
+                remember(mut s)
+                for piece in mut s.pieces { if piece.id == id { piece.y += 1 } }
+            }
+        }
+        .MoverYNeg => {
+            let id = s.selected_id
+            let can_change = false
+            for piece in s.pieces { if piece.id == id && piece.y > -6 { can_change = true } }
+            if can_change {
+                remember(mut s)
+                for piece in mut s.pieces { if piece.id == id { piece.y -= 1 } }
+            }
+        }
+        .MoverZPos => {
+            let id = s.selected_id
+            let can_change = false
+            for piece in s.pieces { if piece.id == id && piece.z < 6 { can_change = true } }
+            if can_change {
+                remember(mut s)
+                for piece in mut s.pieces { if piece.id == id { piece.z += 1 } }
+            }
+        }
+        .MoverZNeg => {
+            let id = s.selected_id
+            let can_change = false
+            for piece in s.pieces { if piece.id == id && piece.z > -6 { can_change = true } }
+            if can_change {
+                remember(mut s)
+                for piece in mut s.pieces { if piece.id == id { piece.z -= 1 } }
+            }
+        }
+    }
+}
+
+// Perspectiva calculada en CPU y dibujada con SVG: prototipo, sin GPU ni fisica.
+@derive(Copy, Eq)
+pub struct ScreenPoint { x: f32 = 0.0, y: f32 = 0.0 }
+
+pub fn project_camera(x: f32, y: f32, z: f32) -> ScreenPoint {
+    let depth = (z + 12.0) * 0.8944272 - (y - 6.0) * 0.4472136
+    let up = (y - 6.0) * 0.8944272 + (z + 12.0) * 0.4472136
+    let safe = if depth < 1.0 { 1.0 } else { depth }
+    ScreenPoint { x: 150.0 + x * 140.0 / safe, y: 75.0 - up * 140.0 / safe }
+}
+
+// Orden desde la pieza mas lejana a la mas cercana para esta camara.
+pub fn camera_depth(piece: Piece, turn: u64) -> i64 {
+    if turn == 0 { piece.z }
+    else if turn == 1 { 0 - piece.x }
+    else if turn == 2 { 0 - piece.z }
+    else { piece.x }
+}
+
+priv fn preview(s: State, mut v: native.View<Msg>) {
+    let grid = native.Shape { stroke: .Solid(native.rgb(0x354F69)), stroke_width: 1.0 }
+    let w = if v.env.width < 336.0 { v.env.width - 36.0 } else { 300.0 }
+    v.svg("preview", native.Svg { width: w, height: 150.0, vb_width: 300.0, vb_height: 150.0 }, native.Style { width: w, height: 150.0, background: native.rgb(0x152538), radius: 10.0 }) { v =>
+        for i in 0..7u64 {
+            let d = i.to_f32() * 2.0 - 6.0
+            let a = project_camera(d, -1.0, -6.0)
+            let b = project_camera(d, -1.0, 6.0)
+            let c = project_camera(-6.0, -1.0, d)
+            let e = project_camera(6.0, -1.0, d)
+            v.line("grid-a-${i}", a.x, a.y, b.x, b.y, grid)
+            v.line("grid-b-${i}", c.x, c.y, e.x, e.y, grid)
+        }
+        for rank in 0..s.pieces.len() {
+            for piece in s.pieces {
+                let depth = camera_depth(piece, s.camera_turn)
+                let before: u64 = 0
+                for other in s.pieces {
+                    let other_depth = camera_depth(other, s.camera_turn)
+                    if other_depth > depth || (other_depth == depth && other.id < piece.id) { before += 1 }
+                }
+                if before == rank {
+                    let wx = piece.x.to_f32()
+                    let wy = piece.y.to_f32()
+                    let wz = piece.z.to_f32()
+                    let x = if s.camera_turn == 0 { wx } else if s.camera_turn == 1 { wz } else if s.camera_turn == 2 { 0.0 - wx } else { 0.0 - wz }
+                    let z = if s.camera_turn == 0 { wz } else if s.camera_turn == 1 { 0.0 - wx } else if s.camera_turn == 2 { 0.0 - wz } else { wx }
+                    let h = piece.size.to_f32() * 0.5
+            let a = project_camera(x - h, wy - h, z - h)
+                    let b = project_camera(x + h, wy - h, z - h)
+                    let c = project_camera(x + h, wy + h, z - h)
+                    let d = project_camera(x - h, wy + h, z - h)
+                    let e = project_camera(x + h, wy - h, z + h)
+                    let f = project_camera(x + h, wy + h, z + h)
+                    let g = project_camera(x - h, wy + h, z + h)
+                    let top = if piece.color == 1 { native.rgb(0xEAAE85) } else if piece.color == 2 { native.rgb(0xA4D394) } else if piece.color == 3 { native.rgb(0xD1A4DF) } else { native.rgb(0xB9CDE2) }
+                    let front = if piece.color == 1 { native.rgb(0xC17654) } else if piece.color == 2 { native.rgb(0x5A9D6A) } else if piece.color == 3 { native.rgb(0x9871B5) } else { native.rgb(0x718BA7) }
+                    let side = if piece.color == 1 { native.rgb(0x945238) } else if piece.color == 2 { native.rgb(0x39794C) } else if piece.color == 3 { native.rgb(0x714B89) } else { native.rgb(0x4E6986) }
+                    let outline = if piece.id == s.selected_id { native.rgb(0xFAF3AA) } else { native.rgb(0x283B50) }
+                    let line_width = if piece.id == s.selected_id { 1.5 } else { 0.5 }
+                    v.path("front-${piece.id}", "M ${a.x} ${a.y} L ${b.x} ${b.y} L ${c.x} ${c.y} L ${d.x} ${d.y} Z", native.Shape { fill: .Solid(front), stroke: .Solid(outline), stroke_width: line_width })
+                    v.path("side-${piece.id}", "M ${b.x} ${b.y} L ${e.x} ${e.y} L ${f.x} ${f.y} L ${c.x} ${c.y} Z", native.Shape { fill: .Solid(side), stroke: .Solid(outline), stroke_width: line_width })
+                    v.path("top-${piece.id}", "M ${d.x} ${d.y} L ${c.x} ${c.y} L ${f.x} ${f.y} L ${g.x} ${g.y} Z", native.Shape { fill: .Solid(top), stroke: .Solid(outline), stroke_width: line_width })
+                }
+            }
+        }
+    }
+}
+
+pub fn draw(s: State, mut v: native.View<Msg>) {
+    if s.loading {
+        v.call("load-project", "storage", "get", "[\"studio-project-v1\"]") { move reply => .Cargado(reply.ok, reply.status, move reply.body) }
+    }
+    v.col("page", native.Style { flex: 1.0, padding: 18.0, padding_top: v.env.top + 16.0, padding_bottom: v.env.bottom + 16.0, gap: 12.0, background: native.rgb(0x101824) }) { v =>
+        v.text("brand", "BloodStudio", native.Style { font_size: 26.0, weight: .Bold, color: native.WHITE })
+        v.row("navigation", native.Style { gap: 6.0 }) { v =>
+            v.button("home", "Inicio", .Inicio, NAV)
+            v.button("projects", "Proyectos", .Proyectos, NAV)
+            v.button("editor", "Editor", .Editor, NAV)
+        }
+        v.scroll("content", native.Style { flex: 1.0 }) { v =>
+          v.col("body", native.Style { gap: 12.0 }) { v =>
+        if s.loading {
+            v.text("title", "Cargando proyecto local...", TITLE)
+        } else if s.page == 0 {
+            v.text("title", "Bienvenido", TITLE)
+            v.text("details", "Crea un proyecto local para probar el editor.", BODY)
+            if s.save_status == 3 { v.text("storage-warning", "Proyecto guardado no legible. Guardado bloqueado para protegerlo.", BODY) }
+            v.button("create", "Crear proyecto local", .CrearProyecto, ACCENT)
+        } else if s.page == 1 {
+            v.text("title", "Proyectos", TITLE)
+            if s.project_open {
+                v.text("details", "Proyecto local disponible.", BODY)
+                v.button("open", "Abrir proyecto", .Editor, ACCENT)
+            } else {
+                v.text("details", "Todavia no hay un proyecto guardado.", BODY)
+                v.button("create", "Crear proyecto local", .CrearProyecto, ACCENT)
+            }
+        } else {
+            v.text("title", "Editor", TITLE)
+            if !s.project_open {
+                v.text("details", "Crea un proyecto local para comenzar.", BODY)
+                v.button("create", "Crear proyecto local", .CrearProyecto, ACCENT)
+            } else {
+                v.text("details", "Vista 3D sencilla. Guarda antes de cerrar.", BODY)
+                if s.save_status == 1 { v.text("save-status", "Guardado solicitado al dispositivo.", BODY) }
+                if s.save_status == 2 { v.text("save-status", "Proyecto local cargado.", BODY) }
+                if s.save_status == 3 { v.text("save-status", "No se pudo leer el proyecto guardado.", BODY) }
+                if s.save_status != 3 { v.button("save", "Guardar proyecto", .Guardar, NAV) }
+                preview(s, mut v)
+                v.button("rotate-camera", "Girar camara", .GirarCamara, NAV)
+                v.row("history", native.Style { gap: 6.0 }) { v =>
+                    v.button("undo", "Deshacer", .Deshacer, NAV)
+                    v.button("redo", "Rehacer", .Rehacer, NAV)
+                }
+                v.button("add", "Agregar pieza", .AgregarPieza, ACCENT)
+                if s.pieces.len() > 0 {
+                    v.button("share-model", "Compartir archivo .rbxmx", .CompartirModelo, NAV)
+                    v.text("share-hint", "Comparte texto XML; guardalo como .rbxmx para probarlo.", BODY)
+                }
+                v.text("count", "Piezas: ${s.pieces.len()} / 5", BODY)
+                v.col("explorer", native.Style { gap: 6.0 }) { v =>
+                    for piece in s.pieces {
+                        v.button("piece-${piece.id}", "Pieza ${piece.id}: ${piece.x}, ${piece.y}, ${piece.z}", .Seleccionar(piece.id), NAV)
+                    }
+                }
+                if s.selected_id > 0 {
+                    v.text("selected", "Seleccionada: Pieza ${s.selected_id}", BODY)
+                    v.row("tools", native.Style { gap: 4.0 }) { v =>
+                        v.button("duplicate", "Duplicar", .Duplicar, NAV)
+                        v.button("delete", "Eliminar", .EliminarPieza, NAV)
+                    }
+                    v.row("appearance", native.Style { gap: 4.0 }) { v =>
+                        v.button("smaller", "Tam -", .ReducirTamano, NAV)
+                        v.button("larger", "Tam +", .AumentarTamano, NAV)
+                        v.button("color", "Color", .CambiarColor, NAV)
+                    }
+                    v.row("move-xy", native.Style { gap: 6.0 }) { v =>
+                        v.button("xminus", "X -", .MoverXNeg, NAV)
+                        v.button("xplus", "X +", .MoverXPos, NAV)
+                        v.button("yminus", "Y -", .MoverYNeg, NAV)
+                        v.button("yplus", "Y +", .MoverYPos, NAV)
+                    }
+                    v.row("move-z", native.Style { gap: 6.0 }) { v =>
+                        v.button("zminus", "Z -", .MoverZNeg, NAV)
+                        v.button("zplus", "Z +", .MoverZPos, NAV)
+                    }
+                }
+            }
+        }
+          }
+        }
+    }
+}

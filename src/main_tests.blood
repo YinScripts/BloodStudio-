@@ -1,0 +1,207 @@
+namespace app
+
+test "una sesion crea y edita una pieza" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 404, "")
+    t.tap("page/content/body/create")
+    assert t.text("page/content/body/title") == "Editor"
+    t.tap("page/content/body/add")
+    assert t.text("page/content/body/count") == "Piezas: 1 / 5"
+    t.tap("page/content/body/move-xy/xplus")
+    assert t.app.state.pieces[0].x == 1
+    t.tap("page/content/body/move-xy/yplus")
+    t.tap("page/content/body/move-z/zminus")
+    assert t.app.state.pieces[0].y == 1
+    assert t.app.state.pieces[0].z == -1
+    t.tap("page/content/body/save")
+    assert t.app.state.save_status == 1
+    t.tap("page/navigation/projects")
+    t.tap("page/content/body/open")
+    assert t.app.state.pieces[0].x == 1
+}
+
+
+test "proyecto guardado se recupera" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 200, "{\"next_id\":2,\"selected_id\":1,\"pieces\":[{\"id\":1,\"x\":3,\"y\":0,\"z\":-1}]}")
+    assert t.app.state.project_open
+    assert t.app.state.pieces[0].x == 3
+    assert t.app.state.pieces[0].z == -1
+    t.tap("page/navigation/editor")
+    assert t.text("page/content/body/count") == "Piezas: 1 / 5"
+}
+
+test "un archivo invalido no se sobreescribe" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 200, "no es un proyecto valido")
+    assert !t.app.state.project_open
+    assert t.app.state.save_status == 3
+    assert t.has("page/content/body/storage-warning")
+    t.tap("page/content/body/create")
+    assert !t.has("page/content/body/save")
+}
+
+test "solo cambia la pieza seleccionada" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 404, "")
+    t.tap("page/content/body/create")
+    assert t.has("page/content/body/preview")
+    t.tap("page/content/body/add")
+    t.tap("page/content/body/add")
+    t.tap("page/content/body/explorer/piece-1")
+    t.tap("page/content/body/move-xy/xminus")
+    assert t.app.state.pieces[0].x == -1
+    assert t.app.state.pieces[1].x == 2
+}
+
+
+test "un error de lectura bloquea el guardado" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 500, "fallo")
+    assert t.app.state.save_status == 3
+    t.tap("page/content/body/create")
+    assert !t.has("page/content/body/save")
+}
+
+
+test "la camara gira y conserva la escena" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 404, "")
+    t.tap("page/content/body/create")
+    t.tap("page/content/body/add")
+    t.tap("page/content/body/rotate-camera")
+    assert t.app.state.camera_turn == 1
+    assert t.app.state.pieces.len() == 1
+    t.tap("page/content/body/rotate-camera")
+    t.tap("page/content/body/rotate-camera")
+    t.tap("page/content/body/rotate-camera")
+    assert t.app.state.camera_turn == 0
+}
+
+test "la proyeccion conserva el centro y la direccion" {
+    let origin = project_camera(0.0, 0.0, 0.0)
+    let right = project_camera(1.0, 0.0, 0.0)
+    let above = project_camera(0.0, 1.0, 0.0)
+    assert origin.x == 150.0
+    assert right.x > origin.x
+    assert above.y < origin.y
+}
+
+
+test "la distancia cambia con la camara" {
+    let p = Piece { id: 1, x: 2, y: 0, z: 3 }
+    assert camera_depth(p, 0) == 3
+    assert camera_depth(p, 1) == -2
+    assert camera_depth(p, 2) == -3
+    assert camera_depth(p, 3) == 2
+}
+
+test "identificadores repetidos no se cargan" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 200, "{\"next_id\":2,\"selected_id\":1,\"pieces\":[{\"id\":1,\"x\":0,\"y\":0,\"z\":0},{\"id\":1,\"x\":1,\"y\":0,\"z\":0}]}")
+    assert !t.app.state.project_open
+    assert t.app.state.save_status == 3
+}
+
+
+test "se rechazan coordenadas fuera del limite" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 200, "{\"next_id\":2,\"selected_id\":1,\"pieces\":[{\"id\":1,\"x\":999,\"y\":0,\"z\":0}]}")
+    assert !t.app.state.project_open
+    assert t.app.state.save_status == 3
+}
+
+
+test "eliminar una pieza conserva las demas" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 404, "")
+    t.tap("page/content/body/create")
+    t.tap("page/content/body/add")
+    t.tap("page/content/body/add")
+    t.tap("page/content/body/explorer/piece-1")
+    t.tap("page/content/body/tools/delete")
+    assert t.app.state.pieces.len() == 1
+    assert t.app.state.pieces[0].id == 2
+    assert t.app.state.selected_id == 0
+}
+
+
+test "deshacer rehacer y edicion de apariencia" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 404, "")
+    t.tap("page/content/body/create")
+    t.tap("page/content/body/add")
+    t.tap("page/content/body/appearance/larger")
+    assert t.app.state.pieces[0].size == 2
+    t.tap("page/content/body/appearance/color")
+    assert t.app.state.pieces[0].color == 1
+    t.tap("page/content/body/history/undo")
+    assert t.app.state.pieces[0].color == 0
+    t.tap("page/content/body/history/redo")
+    assert t.app.state.pieces[0].color == 1
+    t.tap("page/content/body/tools/duplicate")
+    assert t.app.state.pieces.len() == 2
+    assert t.app.state.pieces[1].color == 1
+    t.tap("page/content/body/history/undo")
+    assert t.app.state.pieces.len() == 1
+}
+
+test "una nueva edicion descarta el rehacer" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 404, "")
+    t.tap("page/content/body/create")
+    t.tap("page/content/body/add")
+    t.tap("page/content/body/move-xy/xplus")
+    t.tap("page/content/body/history/undo")
+    assert t.app.state.redo.len() == 1
+    t.tap("page/content/body/appearance/color")
+    assert t.app.state.redo.len() == 0
+    t.tap("page/content/body/history/redo")
+    assert t.app.state.pieces[0].x == 0
+    assert t.app.state.pieces[0].color == 1
+}
+
+test "el tamano no sale del rango admitido" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 404, "")
+    t.tap("page/content/body/create")
+    t.tap("page/content/body/add")
+    t.tap("page/content/body/appearance/smaller")
+    assert t.app.state.pieces[0].size == 1
+    t.tap("page/content/body/appearance/larger")
+    t.tap("page/content/body/appearance/larger")
+    t.tap("page/content/body/appearance/larger")
+    assert t.app.state.pieces[0].size == 3
+}
+
+test "el guardado conserva apariencia y posicion" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 200, "{\"next_id\":2,\"selected_id\":1,\"pieces\":[{\"id\":1,\"x\":3,\"y\":0,\"z\":-1,\"size\":3,\"color\":2}]}")
+    assert t.app.state.project_open
+    assert t.app.state.pieces[0].size == 3
+    assert t.app.state.pieces[0].color == 2
+    assert t.app.state.pieces[0].x == 3
+}
+
+
+test "el modelo xml contiene forma posicion tamano y color" {
+    let parts: Vec<Piece> = [Piece { id: 7, x: -2, y: 3, z: 4, size: 2, color: 1 }]
+    let xml = model_xml(parts)
+    assert std.text.contains(xml, "<roblox version=\"4\">")
+    assert std.text.contains(xml, "<Item class=\"Model\" referent=\"BS_MODEL\">")
+    assert std.text.contains(xml, "<Item class=\"Part\" referent=\"BS_7\">")
+    assert std.text.contains(xml, "<X>-2</X><Y>3</Y><Z>4</Z>")
+    assert std.text.contains(xml, "<Vector3 name=\"size\"><X>2</X><Y>2</Y><Z>2</Z></Vector3>")
+    assert std.text.contains(xml, "<Color3uint8 name=\"Color3uint8\">4293570181</Color3uint8>")
+}
+
+test "compartir solicita el contenido del modelo" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("storage", 404, "")
+    t.tap("page/content/body/create")
+    assert !t.has("page/content/body/share-model")
+    t.tap("page/content/body/add")
+    t.tap("page/content/body/share-model")
+    assert std.text.contains(t.called("bloodstudio", "shareModel"), "BS_MODEL")
+    assert std.text.contains(t.called("bloodstudio", "shareModel"), "BS_1")
+}
